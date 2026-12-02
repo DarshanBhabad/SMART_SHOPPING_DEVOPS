@@ -285,6 +285,67 @@ jenkins_server_public_ip = "x.x.x.x"
 
 ---
 
+## Secrets Management (Sealed Secrets)
+
+Kubernetes secrets are encrypted using [Bitnami Sealed Secrets](https://github.com/bitnami-labs/sealed-secrets) so they are safe to commit to GitHub.
+
+### How it works
+```
+secret.yaml (plain text, in .gitignore)
+       ↓
+kubeseal encrypts using cluster public key
+       ↓
+sealed-secret.yaml (encrypted, safe to commit)
+       ↓
+Sealed Secrets controller decrypts using private key
+       ↓
+Normal K8s secret created inside cluster
+```
+
+Only the specific cluster that has the matching private key can decrypt the sealed secret.
+
+### Setup on K8s EC2
+```bash
+# Install Sealed Secrets controller
+kubectl apply -f https://github.com/bitnami-labs/sealed-secrets/releases/download/v0.26.3/controller.yaml
+
+# Wait for controller to be ready
+kubectl get pods -n kube-system | grep sealed-secrets
+
+# Install kubeseal CLI
+wget https://github.com/bitnami-labs/sealed-secrets/releases/download/v0.26.3/kubeseal-0.26.3-linux-amd64.tar.gz
+tar -xvzf kubeseal-0.26.3-linux-amd64.tar.gz
+sudo install -m 755 kubeseal /usr/local/bin/kubeseal
+```
+
+### Encrypt secrets
+```bash
+# Create secret.yaml with real values (never commit this)
+kubectl create secret generic supabase-secret \
+  --from-literal=SUPABASE_URL=your_url \
+  --from-literal=SUPABASE_SERVICE_KEY=your_key \
+  --dry-run=client -o yaml > k8s/secret.yaml
+
+# Encrypt it
+kubeseal --format yaml < k8s/secret.yaml > k8s/sealed-secret.yaml
+
+# Commit only sealed-secret.yaml
+git add k8s/sealed-secret.yaml
+git commit -m "chore: update sealed secret"
+```
+
+### Backup & Restore cluster private key
+```bash
+# Backup (keep this safe, NEVER commit to GitHub)
+kubectl get secret -n kube-system -l sealedsecrets.bitnami.com/sealed-secrets-key -o yaml > sealed-secrets-key-backup.yaml
+
+# Restore on a new cluster
+kubectl apply -f sealed-secrets-key-backup.yaml
+kubectl rollout restart deployment sealed-secrets-controller -n kube-system
+```
+
+---
+
 ## CI/CD Flow
 
 ```

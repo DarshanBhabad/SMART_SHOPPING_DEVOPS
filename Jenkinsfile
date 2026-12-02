@@ -71,7 +71,11 @@ pipeline {
                     ssh -o StrictHostKeyChecking=no -i $K8S_SSH_KEY ec2-user@$K8S_SERVER \
                     "cd SMART_SHOPPING_DEVOPS && \
                      git pull origin main && \
-                     kubectl apply -f k8s/ && \
+                     kubectl apply -f k8s/sealed-secret.yaml && \
+                     kubectl apply -f k8s/backend-deployment.yaml && \
+                     kubectl apply -f k8s/backend-service.yaml && \
+                     kubectl apply -f k8s/frontend-deployment.yaml && \
+                     kubectl apply -f k8s/frontend-service.yaml && \
                      kubectl rollout restart deployment/backend && \
                      kubectl rollout restart deployment/frontend"
                 '''
